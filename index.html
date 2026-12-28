@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Artisan Slice kitchen</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Build half-and-half pizzas for five customers, match every diet and spice request, and beat the wood-fired oven. A student HCI concept.">
+<meta name="theme-color" content="#FFC201">
+<meta property="og:title" content="Artisan Slice kitchen">
+<meta property="og:description" content="Build half-and-half pizzas for five customers, match every diet and spice request, and beat the wood-fired oven. A student HCI concept.">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Inter:wght@400;500;600;700&display=swap">
+</head>
+<body>
+<div id="site">
+  <header class="nav" id="home">
+    <a class="logo" href="#home"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><path d="M4 8C11 2 21 3 27 9L10 27Z" fill="#fff" stroke="#171717" stroke-width="2.500" stroke-linejoin="round"/><path d="M4 8C11 2 21 3 27 9l-3 3C19 7 12 6 5 12Z" fill="#651F1F" stroke="#171717" stroke-width="2"/><circle cx="12" cy="15" r="2.400" fill="#D9402A"/><circle cx="17" cy="14" r="2" fill="#D9402A"/></svg>Artisan Slice</a>
+    <nav><a href="#menu">Menu</a><a href="#design">Design</a><a class="go" href="#play">Play</a></nav>
+  </header>
+  <main>
+    <section class="hero">
+      <div class="copy">
+        <h1>Two halves. Two tastes. One very hot oven.</h1>
+        <p>Run the kitchen at Artisan Slice, where Indonesian flavors meet wood-fired pizza. Read the ticket, build each half, and get it out before it burns.</p>
+        <a class="cta" href="#play">Start your shift</a>
+      </div>
+      <div class="pie">
+        <div id="heropizza"></div>
+        <button type="button" id="pickL" class="pick L" data-a="hero" data-v="L"></button>
+        <button type="button" id="pickR" class="pick R" data-a="hero" data-v="R"></button>
+      </div>
+      <div class="queue" id="queue" aria-hidden="true"></div>
+    </section>
+    <section class="menu" id="menu">
+      <div class="mhead"><h2>What can everyone at the table eat?</h2><p id="count" role="status"></p></div>
+      <div id="filters" role="group" aria-label="Diet filters"></div>
+      <div id="cards"></div>
+    </section>
+    <section class="design" id="design">
+      <div class="dhead"><div class="ayu"></div><h2>The design rules you play with</h2><p>The game uses the same principles as the Artisan Slice app, taken from Lidwell's Universal Principles of Design. Here is where you meet each one.</p></div>
+      <ul id="rules"></ul>
+    </section>
+    <section class="last"><h2>The first ticket is waiting.</h2><a class="cta" href="#play">Start your shift</a></section>
+  </main>
+  <footer class="foot"><p><b>Artisan Slice</b> is a student concept for a human-computer interaction course, not a real shop. Prices and customers are made up.</p><p>Pizza photos were generated with AI. Illustrations, text and code were drafted with Claude, an AI assistant.</p></footer>
+</div>
+<div id="game" hidden></div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
