@@ -9,6 +9,7 @@
 <meta property="og:title" content="Artisan Slice kitchen">
 <meta property="og:description" content="Build half-and-half pizzas for five customers, match every diet and spice request, and beat the wood-fired oven. A student HCI concept.">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="preload" as="image" type="image/webp" href="/photos/cut/rendang-royale.webp" fetchpriority="high">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Inter:wght@400;500;600;700&display=swap">
@@ -17,19 +18,24 @@
 <div id="site">
   <header class="nav" id="home">
     <a class="logo" href="#home"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><path d="M4 8C11 2 21 3 27 9L10 27Z" fill="#fff" stroke="#171717" stroke-width="2.500" stroke-linejoin="round"/><path d="M4 8C11 2 21 3 27 9l-3 3C19 7 12 6 5 12Z" fill="#651F1F" stroke="#171717" stroke-width="2"/><circle cx="12" cy="15" r="2.400" fill="#D9402A"/><circle cx="17" cy="14" r="2" fill="#D9402A"/></svg>Artisan Slice</a>
-    <nav><a href="#menu">Menu</a><a href="#design">Design</a><a class="go" href="#play">Play</a></nav>
+    <nav><a href="#menu">Menu</a><a href="#app">App</a><a class="wide" href="#design">Design</a><a class="go" href="#play">Play</a></nav>
   </header>
   <main>
-    <section class="hero">
-      <div class="copy">
-        <h1>Two halves. Two tastes. One very hot oven.</h1>
-        <p>Run the kitchen at Artisan Slice, where Indonesian flavors meet wood-fired pizza. Read the ticket, build each half, and get it out before it burns.</p>
-        <a class="cta" href="#play">Start your shift</a>
-      </div>
-      <div class="pie">
-        <div id="heropizza"></div>
-        <button type="button" id="pickL" class="pick L" data-a="hero" data-v="L"></button>
-        <button type="button" id="pickR" class="pick R" data-a="hero" data-v="R"></button>
+    <section class="hero" id="hero">
+      <div class="stagefront">
+        <h1><span>Artisan</span> <span>Slice</span></h1>
+        <div class="spin">
+          <div id="disc" role="img"></div>
+          <p class="price"><small>Yours for</small><b id="price"></b></p>
+          <svg class="ring" viewBox="0 0 160 160" aria-hidden="true"><circle cx="80" cy="80" r="77"/><g><path id="ringpath" d="M80 80m-55 0a55 55 0 1 1 110 0a55 55 0 1 1-110 0" fill="none"/><text><textPath href="#ringpath" textLength="338">WOOD-FIRED • INDONESIAN SOUL • </textPath></text></g><circle class="in" cx="80" cy="80" r="42"/><text class="deg" x="80" y="88">485°C</text></svg>
+          <p class="hint2" aria-hidden="true">Go on, <span>spin it</span><svg viewBox="0 0 70 44"><path d="M3 8c22-8 46 2 56 27M46 27l14 10 6-16"/></svg></p>
+        </div>
+        <div class="fly" aria-hidden="true"><img class="f-chili" src="/photos/tops/chili.webp" width="239" height="271" alt=""><img class="f-shallot" src="/photos/tops/shallot.webp" width="150" height="160" alt=""><img class="f-basil" src="/photos/tops/basil.webp" width="290" height="210" alt=""><img class="f-tempe" src="/photos/tops/tempe.webp" width="114" height="114" alt=""></div>
+        <div class="copy">
+          <p class="lead">Run the kitchen where Indonesian flavors meet wood-fired pizza. Read the ticket, build each half, and get it out before it burns.</p>
+          <div class="ctas"><a class="cta" href="#play">Start your shift</a><a class="cta alt" href="#app">Try the app</a></div>
+          <div class="now"><div id="nowtxt" aria-live="polite"></div><div class="knobs" id="knobs" role="group" aria-label="Turn the pizza"></div></div>
+        </div>
       </div>
       <div class="queue" id="queue" aria-hidden="true"></div>
     </section>
@@ -37,6 +43,15 @@
       <div class="mhead"><h2>What can everyone at the table eat?</h2><p id="count" role="status"></p></div>
       <div id="filters" role="group" aria-label="Diet filters"></div>
       <div id="cards"></div>
+    </section>
+    <section class="app" id="app">
+      <div class="phone"><div id="screen"><img src="/app/home.webp" width="393" height="852" alt="Home screen of the Artisan Slice app" loading="lazy"><a class="cta" href="#app" target="_blank" rel="noopener" data-a="proto" data-v="-1">Start the prototype</a></div></div>
+      <div class="acopy">
+        <h2>Now order one yourself</h2>
+        <p>The game is the kitchen side. The Artisan Slice app is the customer side: a clickable Figma prototype you can use right here, from first launch to delivery.</p>
+        <ul id="flows"></ul>
+        <a class="side" id="openfigma" href="#app" target="_blank" rel="noopener">Open full screen in Figma</a>
+      </div>
     </section>
     <section class="design" id="design">
       <div class="dhead"><div class="ayu"></div><h2>The design rules you play with</h2><p>The game uses the same principles as the Artisan Slice app, taken from Lidwell's Universal Principles of Design. Here is where you meet each one.</p></div>

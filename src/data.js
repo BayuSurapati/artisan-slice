@@ -5,7 +5,7 @@
 export const ING = {
   tomato:   { n: 'Classic tomato', kind: 'sauce', tab: 'Sauce' },
   sambal:   { n: 'Sambal tomato', kind: 'sauce', tab: 'Sauce', hot: 1 },
-  peanut:   { n: 'Peanut`satay', kind: 'sauce', tab: 'Sauce', nut: 1 },
+  peanut:   { n: 'Peanut satay', kind: 'sauce', tab: 'Sauce', nut: 1 },
   garlic:   { n: 'Garlic white', kind: 'sauce', tab: 'Sauce', dairy: 1, tag: 'dairy' },
   milk:     { n: 'Condensed milk', kind: 'sauce', tab: 'Sauce', dairy: 1, tag: 'sweet' },
   mozz:     { n: 'Mozzarella', kind: 'cheese', tab: 'Cheese', dairy: 1 },

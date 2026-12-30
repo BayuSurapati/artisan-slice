@@ -2,15 +2,17 @@
 import './style.css';
 import { gameActions, draw, tick, skipClick } from './game.js';
 import { siteActions, drawSite } from './site.js';
+import { heroActions, drawHero } from './hero.js';
+import { appActions, drawApp } from './app.js';
 import { $ } from './ui.js';
 
-const actions = { ...siteActions, ...gameActions };
+const actions = { ...siteActions, ...heroActions, ...appActions, ...gameActions };
 
 // Setiap tombol punya data-a (nama aksi) dan data-v (nilainya).
 document.addEventListener('click', e => {
   if (skipClick()) return;
   const b = e.target.closest('[data-a]');
-  if (b && !b.disabled) actions[b.dataset.a]?.(b.dataset.v);
+  if (b && !b.disabled) actions[b.dataset.a]?.(b.dataset.v, e);
 });
 
 function route() {
@@ -21,5 +23,7 @@ function route() {
 
 addEventListener('hashchange', route);
 drawSite();
+drawHero();
+drawApp();
 route();
 requestAnimationFrame(tick);
