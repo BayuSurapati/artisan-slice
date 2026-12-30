@@ -2,7 +2,7 @@
 // Di Figma: buka prototipe (Present) → Share prototype → pilih "Anyone" → Copy link.
 // Tempel tautannya apa adanya di antara tanda kutip.
 export const PROTOTYPE = {
-  main: 'https://www.figma.com/proto/EhUR2BzFvDbNpl867pewha/Pizza-NFU?page-id=80%3A12&node-id=173-3900&p=f&viewport=-18828%2C-19978%2C1.47&t=vPD2poNdECL2B5Ju-1&scaling=scale-down&content-scaling=fixed&starting-point-node-id=173%3A3772',
+  main: 'https://www.figma.com/proto/EhUR2BzFvDbNpl867pewha/Pizza-NFU?page-id=80%3A12&node-id=173-3772&starting-point-node-id=173%3A3772',
 
   // Tiap alur boleh punya tautan sendiri (buka alurnya di Present, lalu Copy link).
   // Kalau url dikosongkan, alurnya tetap tampil sebagai keterangan, tetapi tidak bisa diklik.
