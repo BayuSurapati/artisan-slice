@@ -62,7 +62,7 @@ Di laptop, prototipe tampil di dalam bingkai ponsel pada halaman. Di HP, tomboln
 | Judul dan teks beranda, footer | `index.html` |
 | Warna, font, tata letak | `src/style.css` (warna ada di baris pertama) |
 | Aturan penilaian | `src/rules.js` |
-| Alur game, waktu, kecepatan oven | `src/game.js` |
+| Alur game, gerakan seret, kecepatan oven (`SPEED`), kesabaran pelanggan (`PATIENCE`) | `src/game.js` |
 | Pizza berputar di beranda | `src/hero.js` |
 | Kartu menu dan filter di beranda | `src/site.js` |
 | Ilustrasi pizza, pelanggan, oven | `src/art.js` |

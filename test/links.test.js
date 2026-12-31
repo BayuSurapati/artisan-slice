@@ -19,3 +19,8 @@ test('tautan di src/links.js valid', () => {
   assert.ok(parseFigma(PROTOTYPE.main), 'PROTOTYPE.main bukan tautan prototipe Figma');
   for (const f of PROTOTYPE.flows) assert.ok(!f.url || parseFigma(f.url), `${f.title}: tautan tidak dikenali`);
 });
+
+test('tautan yang disalin setelah splash lewat tetap mulai dari titik awal alur', () => {
+  const { open, embed } = parseFigma('https://www.figma.com/proto/abc123/Pizza?page-id=80%3A12&node-id=173-3900&t=x&starting-point-node-id=173%3A3772');
+  for (const l of [open, embed]) assert.equal(new URL(l).searchParams.get('node-id'), '173-3772');
+});

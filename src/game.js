@@ -1,194 +1,271 @@
-// Inti game: status permainan, aksi pemain, dan tampilan tiap langkah.
-import { ING, TABS, DIET, SIZE, BAKE, MENU, ORDERS, FOLK_NEED } from './data.js';
-import { icon, ingIcon, pizza, bakeLook, person, ovenArt } from './art.js';
-import { split, items, heatOf, wetOf, chilies, hotText, judge } from './rules.js';
+// Game dapur: seret saus, keju, dan topping ke adonan, masukkan ke oven, lalu sajikan.
+// Semua gerakan juga bisa dilakukan dengan ketukan atau keyboard.
+import { ING, MENU, ORDERS, SHELF, BAKE } from './data.js';
+import { icon, ingIcon, piece, dough, person, ovenArt, SAUCE } from './art.js';
+import { judge, count, sideOf, score } from './rules.js';
 import { snd, isMuted, toggleMute } from './sound.js';
 import { mem } from './storage.js';
-import { $, btn, money, hotIcons, people, starRow, photo } from './ui.js';
+import { $, btn, money, starRow, photo } from './ui.js';
 
-// ================= STATE =================
-const empty = () => ({ sauce: null, cheese: null, tops: [] });
-let S = { step: 'start' };          // semua status game yang sedang berjalan
-let fresh = null, note = null, noteT = 0, ask = null, last = 0;
-const calm = () => S.mode !== 'rush';
-const order = () => S.solo ? soloOrder(S.solo) : ORDERS.find(o => o.id === S.queue[S.i]);
-const soloOrder = id => { const m = MENU.find(x => x.id === id); return { id, who: 'Chef Ayu', p: 2, bake: 'golden', all: [], recipe: 1, W: { must: [m.sauce, m.cheese, ...m.tops] }, say: `Let's practise ${m.n}. Follow the recipe on the ticket and I will watch your oven.` }; };
-const limitOf = o => split(o) ? 100 : 70;
+const R = 104;            // jari-jari area topping (pizza digambar dari -160 sampai 160)
+const PATIENCE = 80;      // detik sampai tip habis
+const SPEED = 9;          // kecepatan oven, dalam derajat jarum per detik
+const DOTS = [];          // titik-titik untuk mengukur seberapa rata saus dan keju
+for (let x = -96; x <= 96; x += 12) for (let y = -96; y <= 96; y += 12) if (Math.hypot(x, y) < 97) DOTS.push([x, y]);
 
-// Alasan sebuah bahan tidak bisa dipakai sekarang, atau null.
-function blocked(id, side) {
-  const i = ING[id]; if (i.kind !== 'top') return null;
-  const hs = side === 'W' ? [S.L, S.R] : [S[side]], add = hs.filter(h => !h.tops.some(t => t.id === id));
-  if (!add.length) return null;
-  if (i.wet && add.some(h => wetOf(h) >= 3)) return 'Max 3 wet toppings. Remove one first.';
-  if (add.some(h => h.tops.length >= 6)) return 'Max 6 toppings per half. Remove one first.';
-  return null;
-}
-const isOn = (id, side) => (side === 'W' ? [S.L, S.R] : [S[side]]).every(h => items(h).includes(id));
+let S = { step: 'start' }, drag = null, skip = false, last = 0, was = '';
+const order = () => S.queue[S.i];
 
-// ================= ACTIONS =================
-export function begin(mode, solo) {
-  const q = [0, 1, 2, 3, 4].map(l => { const c = ORDERS.filter(o => o.lv === l), seen = mem.get('seen', []); const f = c.filter(o => !seen.includes(o.id)); const p = f.length ? f : c; return p[Math.random() * p.length | 0].id; });
-  S = { mode, solo: solo || null, queue: solo ? [solo] : q, i: 0, log: [] };
-  if (!solo) mem.set('seen', q);
-  nextOrder();
-}
-function nextOrder() {
-  Object.assign(S, { step: 'size', size: null, L: empty(), R: empty(), tab: 'Sauce', heat: null, hist: [], paused: false, side: split(order()) ? 'L' : 'W', left: limitOf(order()) });
-  note = ask = fresh = null; draw(); window.scrollTo(0, 0);
-}
-function tell(t, acts) { note = { t, acts }; clearTimeout(noteT); if (!acts) noteT = setTimeout(() => { note = null; draw(); }, 3600); }
-function put(id, side, force) {
-  const i = ING[id], sides = side === 'W' ? ['L', 'R'] : [side], on = isOn(id, side), why = blocked(id, side);
-  note = null; fresh = null;
-  if (why) { snd.no(); tell(why); return draw(); }
-  // Bantuan dapur: mencegah salah diet sebelum terjadi (hanya mode Relaxed).
-  if (!on && !force && calm() && !S.solo) {
-    const o = order(), bad = [...o.all.map(d => [d, 'W']), ...sides.flatMap(s => ((split(o) ? o[s] : o.W).diet || []).map(d => [d, s]))].find(([d]) => DIET[d].bad(i));
-    if (bad) {
-      const other = side === 'L' ? 'R' : side === 'R' ? 'L' : null, okThere = other && split(o) && ![...o.all, ...(o[other].diet || [])].some(d => DIET[d].bad(i));
-      snd.no();
-      const where = bad[1] === 'W' || !split(o) ? 'This pizza' : bad[1] === 'L' ? 'The left half' : 'The right half';
-      tell(`${where} must be ${bad[0] === 'nonut' ? 'free of peanut' : bad[0]}. ${i.n} does not fit.`, okThere ? [['put-other', `Put it on the ${other === 'L' ? 'left' : 'right'} half`, id + ':' + other], ['note-x', 'Leave it out']] : [['note-x', 'Leave it out']]);
-      return draw();
-    }
+// ================= ALUR =================
+export function begin(mode, id) {
+  if (mode === 'solo') {
+    const m = MENU.find(x => x.id === id), tops = m.tops.filter(piece);
+    const o = { id, who: 'Chef Ayu', solo: 1, sauce: m.sauce, cheese: m.cheese !== 'nocheese', tops: tops.map(t => [t, 3]), say: `Let's practise ${m.n}. Follow the ticket, one line at a time.` };
+    const fill = (need, all, n) => [...need, ...all.filter(x => !need.includes(x))].slice(0, n);
+    S = { queue: [o], i: 0, log: [], solo: id, shelf: { sauces: fill([m.sauce], SHELF.sauces, 3), tops: fill(tops, SHELF.tops, 8) } };
+  } else {
+    const seen = mem.get('seen2', []), lv = [...new Set(ORDERS.map(o => o.lv))];
+    const queue = lv.map(l => { const c = ORDERS.filter(o => o.lv === l), f = c.filter(o => !seen.includes(o.id)), p = f.length ? f : c; return p[Math.random() * p.length | 0]; });
+    mem.set('seen2', queue.map(o => o.id));
+    S = { queue, i: 0, log: [], shelf: SHELF };
   }
-  S.hist.push(JSON.stringify([S.L, S.R])); if (S.hist.length > 40) S.hist.shift();
-  for (const k of sides) {
-    const h = S[k];
-    if (i.kind !== 'top') h[i.kind] = on ? null : id;
-    else if (on) h.tops = h.tops.filter(t => t.id !== id);
-    else if (!h.tops.some(t => t.id === id)) { let s = 0; while (h.tops.some(t => t.s === s)) s++; h.tops.push({ id, s }); }
-  }
-  if (!on) fresh = id;
-  on ? snd.off() : snd.pop(); draw(); fresh = null;
+  open();
 }
-function toOven(sure) {
-  const o = order(), bare = ['L', 'R'].filter(k => !S[k].sauce);
-  if (bare.length) { S.tab = 'Sauce'; if (bare.length === 1) S.side = bare[0]; snd.no(); tell(bare.length === 2 ? 'No sauce yet. Pick one to start.' : `The ${bare[0] === 'L' ? 'left' : 'right'} half has no sauce yet.`); return draw(); }
-  const miss = judge(o, S).filter(r => !r.ok), n = miss.length;
-  const plain = ['L', 'R'].some(k => !S[k].tops.length);
-  if (!sure && (calm() ? n : plain)) { ask = calm() ? { t: `${n} ${n > 1 ? 'things do' : 'thing does'} not match the ticket yet`, d: miss.map(r => ({ L: 'Left half: ', R: 'Right half: ' }[r.at] || '') + r.t) } : { t: 'One half has no toppings', d: ['The oven cannot be undone.'] }; return draw(); }
-  ask = note = null; S.step = 'bake'; S.heat = 0; snd.go(); draw(); window.scrollTo(0, 0);
+function open() {
+  Object.assign(S, { step: 'build', sauce: null, sauced: new Set(), cheesed: new Set(), tops: [], hist: [], heat: null, left: PATIENCE, res: null, ask: false });
+  draw();
 }
-function takeOut() {
+const pizzaNow = () => ({ sauce: S.sauce, sauceCov: S.sauced.size / DOTS.length, cheeseCov: S.cheesed.size / DOTS.length, tops: S.tops, heat: S.heat });
+function bake() {
+  if (S.step !== 'build') return;
+  if (!S.sauce) { snd.no(); return hint('The dough is still empty. Start with the sauce.'); }
+  S.step = 'bake'; S.heat = 0; melt(); snd.go();
+  $('.mouth').append($('.pz')); $('#game').className = 'st-bake'; $('#oven').setAttribute('aria-label', 'Take the pizza out and serve it');
+  refresh();
+}
+function serve() {
   if (S.step !== 'bake') return;
-  const o = order(), rows = judge(o, S), tot = rows.reduce((a, r) => a + r.w, 0), got = rows.reduce((a, r) => a + (r.ok ? r.w : 0), 0), sat = got / tot;
-  const stars = sat === 1 ? 5 : Math.max(1, Math.min(4, Math.round(sat * 5))), pay = +(SIZE[S.size].price * sat * sat).toFixed(2);
-  const tip = sat < 1 ? 0 : S.mode === 'rush' ? +(5 * Math.max(0, S.left) / limitOf(o)).toFixed(2) : 2;
-  S.res = { rows, stars, pay, tip, bad: rows.some(r => r.diet && !r.ok) };
-  S.log.push({ who: o.who, stars, pay: pay + tip });
-  S.step = 'result'; stars === 5 ? snd.win() : snd.meh(); draw(); window.scrollTo(0, 0);
+  const o = order(), rows = judge(o, pizzaNow()), { stars, pay } = score(rows), tip = stars === 5 && !S.solo ? 1 + 4 * S.left / PATIENCE : 0;
+  S.res = { rows, stars, pay, tip }; S.log.push({ who: o.who, stars, pay: pay + tip }); S.step = 'result';
+  stars === 5 ? snd.win() : snd.meh();
+  const pz = $('.pz'); $('#game').className = 'st-result';
+  $('#face').innerHTML = person(o.who, stars === 5 ? 'happy' : stars === 4 ? 'ok' : 'sad');
+  $('#result').innerHTML = resultCard(o); $('.plate').append(pz); $('#result').hidden = false; $('#result h2').focus({ preventScroll: true });
+  refresh();
 }
 function finish() {
-  const sum = S.log.reduce((a, l) => a + l.pay, 0), key = 'best-' + S.mode, old = mem.get(key, 0);
-  S.sum = +sum.toFixed(2); S.old = old; S.record = sum > old; if (S.record) mem.set(key, S.sum);
-  S.step = 'end'; draw(); window.scrollTo(0, 0);
+  const sum = S.log.reduce((a, l) => a + l.pay, 0), old = mem.get('best2', 0);
+  Object.assign(S, { step: 'end', sum, old, record: sum > old }); if (S.record) mem.set('best2', sum);
+  draw();
 }
+function leave(h = '#home') { S = { step: 'start' }; location.hash = h; }
+
 export const gameActions = {
-  mode: v => begin(v), size: v => { S.size = v; snd.pop(); draw(); }, 'size-ok': () => { if (S.size) { S.step = 'build'; draw(); window.scrollTo(0, 0); } },
-  'size-back': () => { S.step = 'size'; note = null; draw(); }, tab: v => { S.tab = v; draw(); }, side: v => { S.side = v; note = null; draw(); }, ing: v => put(v, S.side),
-  'put-other': v => { const [id, k] = v.split(':'); S.side = k; put(id, k, true); }, 'note-x': () => { note = null; draw(); },
-  undo: () => { if (S.hist.length) { [S.L, S.R] = JSON.parse(S.hist.pop()); note = null; snd.off(); draw(); } },
-  oven: () => toOven(), 'oven-sure': () => toOven(true), 'ask-x': () => { ask = null; draw(); }, out: takeOut,
-  next: () => { S.i++; S.solo ? leave('#menu') : S.i < S.queue.length ? nextOrder() : finish(); }, retry: () => begin('solo', S.solo), again: () => { S = { step: 'start' }; draw(); },
-  pause: () => { S.paused = !S.paused; draw(); }, mute: () => { toggleMute(); snd.pop(); draw(); },
-  leave: () => { if (['size', 'build', 'bake'].includes(S.step)) { S.paused = true; ask = { leave: 1, t: 'Leave the kitchen?', d: [S.solo ? 'This practice pizza will be lost.' : 'This shift and its earnings will be lost.'] }; draw(); } else leave(); },
-  'leave-ok': () => leave(), 'stay': () => { ask = null; S.paused = false; draw(); }
+  shift: () => begin('shift'),
+  bowl: v => { if (S.step === 'build') tap(v); },
+  oven: () => S.step === 'bake' ? serve() : bake(),
+  undo: () => undo(),
+  next: () => S.solo ? leave('#menu') : ++S.i < S.queue.length ? open() : finish(),
+  retry: () => begin('solo', S.solo),
+  mute: () => { toggleMute(); snd.pop(); const b = $('#b-mute-x'); b.innerHTML = icon(isMuted() ? 'mute' : 'sound', 22); b.setAttribute('aria-label', isMuted() ? 'Turn sound on' : 'Turn sound off'); },
+  leave: () => { if (['build', 'bake', 'result'].includes(S.step) && !S.solo) { S.ask = true; $('#ask').hidden = false; $('#ask .main').focus(); } else leave(); },
+  'leave-ok': () => leave(),
+  stay: () => { S.ask = false; $('#ask').hidden = true; $('#b-leave-x').focus(); }
 };
-function leave(h = '#home') { S = { step: 'start' }; ask = note = null; location.hash = h; }
 
-// ================= DRAWING =================
-const pizzaNow = o => pizza({ L: S.L, R: S.R }, { heat: S.step === 'bake' ? 0 : S.heat ?? 0, fresh, split: split(o) && S.step === 'build' });
+// ================= PIZZA =================
+const ctx = id => { const c = $(id).getContext('2d'); c.setTransform(2, 0, 0, 2, 320, 320); return c; };
+const disc = c => { c.beginPath(); c.arc(0, 0, R, 0, 7); };
+const rnd = n => (Math.random() - .5) * 2 * n;
+const cover = (set, x, y, r) => DOTS.forEach((d, i) => { if (Math.hypot(d[0] - x, d[1] - y) < r) set.add(i); });
+const save = () => { S.hist.push({ sauce: S.sauce, sauced: new Set(S.sauced), cheesed: new Set(S.cheesed), tops: S.tops.map(t => ({ ...t })) }); if (S.hist.length > 30) S.hist.shift(); };
 
-function ticket(o) {
-  const live = calm() && S.step === 'build', J = live ? judge(o, S) : [];
-  const li = (at, key, html) => { const r = J.find(x => x.at === at && x.key === key); return `<li class="${r?.ok ? 'done' : ''}">${html}${r?.ok ? icon('check', 18) + '<span class="sr">done</span>' : ''}</li>`; };
-  const part = (k, title) => { const q = o[k]; return `<div class="part ${S.step === 'build' && S.side === k ? 'cur' : ''}">${o.recipe ? photo(MENU.find(m => m.id === o.id), 'mini') : ''}<h3>${title}</h3><ul>` +
-    q.must.map(m => li(k, m, ingIcon(m, 28) + ING[m].n)).join('') + (q.diet || []).map(d => li(k, d, icon(DIET[d].ic) + DIET[d].n)).join('') + (q.hot ? li(k, 'hot', icon('chili') + hotText(q.hot)) : '') + '</ul></div>'; };
-  return `<div class="ticket"><ul class="top">${li('pizza', 'size', people(o.p) + `<span>${o.p} ${o.p === 1 ? 'person' : 'people'}</span>`)}${o.all.map(d => li('pizza', d, icon(DIET[d].ic) + DIET[d].n)).join('')}<li>${icon('flame')}${BAKE[o.bake][2]}</li></ul>` +
-    `<div class="parts">${split(o) ? part('L', 'Left half') + part('R', 'Right half') : part('W', o.recipe ? 'Recipe' : 'Whole pizza')}</div></div>`;
+function sauceAt(id, x, y) {
+  if (S.sauce !== id) { S.sauce = id; S.sauced.clear(); const c = ctx('#c-sauce'); c.clearRect(-160, -160, 320, 320); }
+  const c = ctx('#c-sauce'); c.save(); disc(c); c.clip();
+  c.fillStyle = SAUCE[id][0]; c.beginPath(); c.arc(x, y, 27, 0, 7); c.fill();
+  c.strokeStyle = SAUCE[id][1]; c.globalAlpha = .22; c.lineWidth = 3; c.lineCap = 'round'; c.beginPath(); c.arc(x, y, 16, rnd(3), rnd(3) + 1.5); c.stroke(); c.restore();
+  cover(S.sauced, x, y, 30);
 }
-const moodNow = () => S.mode === 'rush' && S.left / limitOf(order()) < .3 ? 'wait' : 'ok';
-const guest = o => `<section class="guest" aria-label="Customer order"><div class="window"><div class="awning"></div><div id="face">${person(o.who, moodNow())}</div></div><blockquote><b>${o.who}</b><p>${o.say}</p>${S.mode === 'rush' ? `<div class="patience"><span>${icon('clock', 18)}Patience</span><div class="bar"><i id="pat"></i></div></div>` : ''}</blockquote>${ticket(o)}</section>`;
-const steps = () => { const n = ['size', 'build', 'bake', 'result'].indexOf(S.step); return `<ol class="steps">${['Size', 'Build', 'Bake', 'Serve'].map((t, i) => `<li class="${i < n ? 'done' : i === n ? 'now' : ''}" ${i === n ? 'aria-current="step"' : ''}><i>${i < n ? icon('check', 16) : ''}</i>${t}</li>`).join('')}</ol>`; };
+function sauceAll(id) {
+  S.sauce = id; DOTS.forEach((_, i) => S.sauced.add(i));
+  const c = ctx('#c-sauce'); c.clearRect(-160, -160, 320, 320); disc(c); c.fillStyle = SAUCE[id][0]; c.fill();
+  c.strokeStyle = SAUCE[id][1]; c.lineWidth = 7; c.stroke(); c.lineCap = 'round'; c.globalAlpha = .4; c.lineWidth = 4;
+  for (const r of [26, 50, 74]) { c.beginPath(); c.arc(0, 0, r, r / 20, r / 20 + 4.6); c.stroke(); }
+  c.globalAlpha = 1;
+}
+function cheeseAt(x, y, n = 4) {
+  const c = ctx('#c-cheese'); c.lineCap = 'round';
+  for (let i = 0; i < n; i++) {
+    const a = x + rnd(20), b = y + rnd(20), t = rnd(3); if (Math.hypot(a, b) > R - 6) continue;
+    const u = Math.cos(t) * 6, v = Math.sin(t) * 6;
+    for (const [w, col, dy] of [[5.5, '#E3BE6C', 1.4], [4.5, '#FFF3CF', 0]]) { c.lineWidth = w; c.strokeStyle = col; c.beginPath(); c.moveTo(a - u, b - v + dy); c.lineTo(a + u, b + v + dy); c.stroke(); }
+  }
+  cover(S.cheesed, x, y, 25);
+}
+const cheeseAll = () => DOTS.forEach((d, i) => { if (!S.cheesed.has(i) || Math.random() < .25) cheeseAt(d[0], d[1], 3); });
+// Keju meleleh: lapisan ini perlahan muncul selagi pizza dipanggang.
+function melt() {
+  const c = ctx('#c-melt'); c.clearRect(-160, -160, 320, 320); c.save(); disc(c); c.clip();
+  const on = DOTS.filter((_, i) => S.cheesed.has(i));
+  for (const [col, r, dy, p] of [['#EDC978', 13, 2, 1], ['#FFEDBC', 12, 0, 1], ['#E09B3D', 4, 0, .22]]) { c.fillStyle = col; for (const d of on) { if (Math.random() > p) continue; c.beginPath(); c.ellipse(d[0] + rnd(4), d[1] + dy + rnd(4), r + rnd(3), r + rnd(3), rnd(3), 0, 7); c.fill(); } }
+  c.restore();
+}
+function bits(pop) {
+  $('#bits').innerHTML = S.tops.map((t, i) => `<g class="bit" data-i="${i}" transform="translate(${t.x.toFixed(1)} ${t.y.toFixed(1)}) rotate(${t.a | 0}) scale(1.35)"><circle r="17" fill="transparent"/><g class="${i === pop ? 'drop' : ''}">${piece(t.id)}</g></g>`).join('');
+}
+function drop(id, x, y) { S.tops.push({ id, x, y, a: Math.random() * 360 }); bits(S.tops.length - 1); snd.pop(); }
+
+// Ketukan atau Enter pada mangkuk: dapur yang menaruhnya di tempat yang pas.
+function tap(id) {
+  save(); const k = ING[id].kind;
+  if (k === 'sauce') { sauceAll(id); snd.pop(); } else if (k === 'cheese') { cheeseAll(); snd.pop(); }
+  else {
+    const want = order().tops.find(([t, n, s]) => t === id && count(S.tops, id, s) < n), side = want?.[2];
+    let best = null, far = -1;
+    for (let i = 0; i < 80; i++) {
+      const a = Math.random() * 7, d = Math.sqrt(Math.random()) * 84, x = Math.cos(a) * d, y = Math.sin(a) * d;
+      if (side && (sideOf(x) !== side || Math.abs(x) < 16)) continue;
+      const m = Math.min(200, ...S.tops.map(t => Math.hypot(t.x - x, t.y - y))); if (m > far) { far = m; best = [x, y]; }
+    }
+    drop(id, ...best);
+  }
+  refresh();
+}
+function undo() {
+  const h = S.step === 'build' && S.hist.pop(); if (!h) return;
+  Object.assign(S, h); snd.off();
+  for (const [id, set] of [['#c-sauce', h.sauced], ['#c-cheese', h.cheesed]]) {
+    ctx(id).clearRect(-160, -160, 320, 320); const pts = DOTS.filter((_, i) => set.has(i));
+    if (id === '#c-cheese') pts.forEach(d => cheeseAt(d[0], d[1], 3)); else if (pts.length === DOTS.length) sauceAll(h.sauce); else pts.forEach(d => sauceAt(h.sauce, d[0], d[1]));
+  }
+  bits(); refresh();
+}
+
+// ================= TAMPILAN =================
+const LINE = { L: 'on the left', R: 'on the right' };
+function ticket(o) {
+  const row = (key, ic, t, n = '') => `<li data-k="${key}">${ic}<span>${t}</span>${n ? `<b>${n}</b>` : ''}<i>${icon('check', 16)}</i></li>`;
+  return `<ul class="ticket" id="ticket" aria-label="Order ticket">${row('sauce', ingIcon(o.sauce, 32), ING[o.sauce].n)}${row('cheese', ingIcon(o.cheese ? 'mozz' : 'nocheese', 32), o.cheese ? 'Mozzarella' : 'No cheese')}${o.tops.map(([id, n, s]) => row(id + (s || ''), ingIcon(id, 32), `${ING[id].n}${s ? `<small>${LINE[s]}</small>` : ''}`, '×' + n)).join('')}</ul>`;
+}
+const bowl = id => btn('bowl', id, `${ingIcon(id, 54)}<span>${ING[id].n}</span>`, 'bowl');
+const head = () => { const play = S.queue && S.step !== 'end', e = (S.log || []).reduce((a, l) => a + l.pay, 0);
+  return `<header class="bar1">${btn('leave', 'x', icon('close', 22), 'rnd', 'aria-label="Leave the game"')}<div class="where"><b>${S.solo ? 'Practice' : play ? `Customer ${S.i + 1} of ${S.queue.length}` : 'Artisan Slice'}</b><span id="earned">${S.solo ? MENU.find(m => m.id === S.solo).n : play ? money(e) + ' earned' : 'Kitchen'}</span></div>${btn('mute', 'x', icon(isMuted() ? 'mute' : 'sound', 22), 'rnd', `aria-label="${isMuted() ? 'Turn sound on' : 'Turn sound off'}"`)}</header>`; };
 
 const VIEW = {
-  start: () => `<div class="start"><div class="lineup">${['Sari', 'Yu-Chen', 'Tom', 'Priya'].map(n => person(n, 'happy')).join('')}</div><div class="card"><h2 tabindex="-1">Your shift starts now</h2><p>Five customers, five tickets. Pick a size, build the pizza, and pull it from the oven at the right moment.</p>` +
-    `<div class="modes">${btn('mode', 'calm', `<b>Relaxed</b><span>No clock. The kitchen helper warns you about diet mistakes.</span><em>${mem.get('best-calm', 0) ? 'Best ' + money(mem.get('best-calm', 0)) : 'Good for a first try'}</em>`)}${btn('mode', 'rush', `<b>Rush hour</b><span>Customers lose patience and nobody checks your work. Faster means bigger tips.</span><em>${mem.get('best-rush', 0) ? 'Best ' + money(mem.get('best-rush', 0)) : 'No best shift yet'}</em>`)}</div></div></div>`,
+  start: () => `<div class="hello"><div class="lineup">${['Sari', 'Yu-Chen', 'Tom', 'Priya'].map(n => person(n, 'happy')).join('')}</div><div class="card"><h2 tabindex="-1">Drag, drop, bake, serve</h2>` +
+    `<ol class="how"><li>${ingIcon('tomato', 64)}<span><b>Spread and sprinkle</b>Drag the sauce and cheese over the dough.</span></li><li>${ingIcon('corn', 64)}<span><b>Drop the toppings</b>Put each piece where you want it.</span></li><li>${icon('flame', 48)}<span><b>Bake and serve</b>Slide it into the oven, pull it out when it is golden.</span></li></ol>` +
+    `<div class="row">${btn('shift', '', 'Open the kitchen', 'main')}</div>${mem.get('best2', 0) ? `<p class="best">Your best shift: ${money(mem.get('best2', 0))}</p>` : ''}</div></div>`,
 
-  size: o => guest(o) + `<section class="work sizes"><h2 tabindex="-1">Which size feeds this table?</h2><div class="sizegrid">${Object.entries(SIZE).map(([k, z]) => btn('size', k, `<svg viewBox="-100 -100 200 200" aria-hidden="true"><circle r="${z.r}" fill="#E2A047" stroke="#171717" stroke-width="3"/><circle r="${z.r - 11}" fill="#F6DDA9"/>${[...Array(z.slices / 2)].map((_, i) => `<path d="M${-z.r + 11} 0H${z.r - 11}" transform="rotate(${i * 360 / z.slices})" stroke="#C99A5B" stroke-width="2.5" stroke-dasharray="5 5"/>`).join('')}</svg><span><b>${z.n}</b>${people(z.max)}<span>${FOLK_NEED[k]}, ${z.slices} slices</span></span><strong>${money(z.price)}</strong>`, S.size === k ? 'on' : '', `aria-pressed="${S.size === k}"`)).join('')}</div></section>` +
-    `<div class="act">${btn('size-ok', '', S.size ? 'Next: build the pizza' : 'Choose a size first', 'main', S.size ? '' : 'disabled')}</div>`,
-
-  build: o => {
-    const seg = [['L', 'Left half'], ['W', 'Whole'], ['R', 'Right half']];
-    const hs = S.side === 'W' ? [S.L, S.R] : [S[S.side]], wet = Math.max(...hs.map(wetOf));
-    return guest(o) + `<section class="work board"><div class="peel"><div class="slab"></div>${pizzaNow(o)}${['L', 'R'].map(k => `<button type="button" class="hit ${k} ${S.side === k ? 'on' : ''}" data-a="side" data-v="${k}" id="hit-${k}" aria-label="Work on the ${k === 'L' ? 'left' : 'right'} half"></button>`).join('')}</div>` +
-      `<div class="gauges">${['L', 'R'].map(k => `<div><span>${k === 'L' ? 'Left' : 'Right'} spice</span>${hotIcons(heatOf(S[k]))}<span class="sr">${heatOf(S[k])} of 3</span></div>`).join('')}</div>` +
-      `<div class="seg" role="group" aria-label="Where toppings go">${seg.map(([k, t]) => btn('side', k, t, S.side === k ? 'on' : '', `aria-pressed="${S.side === k}"`)).join('')}</div></section>` +
-      `<section class="tray" aria-label="Ingredients"><div class="tabs" role="group" aria-label="Ingredient groups">${TABS.map(t => { const n = Object.keys(ING).filter(i => ING[i].tab === t && hs.some(h => items(h).includes(i))).length; return btn('tab', t, t + (n ? `<i>${n}</i>` : ''), S.tab === t ? 'on' : '', `aria-pressed="${S.tab === t}"`); }).join('')}</div>` +
-      `<div class="tiles">${Object.entries(ING).filter(([, i]) => i.tab === S.tab).map(([id, i]) => { const b = blocked(id, S.side), on = isOn(id, S.side); return btn('ing', id, `${ingIcon(id, 50)}<span>${i.n}</span>${i.hot ? `<em aria-label="${chilies(i.hot)}">${icon('chili', 15).repeat(i.hot)}</em>` : i.tag ? `<em>${i.tag}</em>` : ''}${on ? `<u>${icon('check', 16)}</u>` : b ? `<u class="lk">${icon('lock', 14)}</u>` : ''}`, (on ? 'on ' : '') + (b ? 'off' : ''), `aria-pressed="${on}" ${b ? 'aria-disabled="true"' : ''}`); }).join('')}</div>` +
-      (S.tab === 'Finish' ? `<p class="wet"><span>Wet toppings</span><span class="pips">${[1, 2, 3].map(n => `<i class="${n <= wet ? 'on' : ''}"></i>`).join('')}</span><b>${wet} of 3</b></p>` : '') +
-      `<div class="note ${note ? 'show' : ''}" role="status">${note ? `<p>${note.t}</p>${(note.acts || []).map(a => btn(a[0], a[2] || '', a[1])).join('')}` : `<p class="hint">Tap an ingredient to add it, tap again to remove it.</p>`}</div></section>` +
-      `<div class="act">${btn('undo', '', icon('undo') + 'Undo', 'side', S.hist.length ? '' : 'disabled')}${btn('oven', '', icon('flame') + 'Into the oven', 'main')}</div>`;
-  },
-
-  bake: o => guest(o) + `<section class="work baking"><h2 tabindex="-1">Take it out when it is ${BAKE[o.bake][2].toLowerCase()}</h2><div class="hearth">${ovenArt()}<div class="inside">${pizzaNow(o)}</div></div>` +
-    `<div class="gauge"><div class="zones">${Object.entries(BAKE).map(([k, z]) => `<span class="${k} ${k === o.bake ? 'goal' : ''}" style="flex:${Math.min(z[1], 100) - z[0]}"><b>${z[2]}</b></span>`).join('')}</div><i id="needle"></i></div></section><div class="act">${btn('out', '', 'Take it out', 'main')}</div>`,
-
-  result: o => { const r = S.res, first = r.rows.filter(x => !x.ok), mood = r.stars === 5 ? 'happy' : r.stars >= 4 ? 'ok' : r.bad || r.stars < 3 ? 'sad' : 'wait';
-    const head = r.stars === 5 ? 'Exactly what I ordered!' : r.bad ? 'I cannot eat this one.' : r.stars >= 4 ? 'So close to perfect.' : 'This is not quite my order.';
-    return `<section class="served"><div class="window"><div class="awning"></div>${person(o.who, mood)}</div><div class="plate">${pizza({ L: S.L, R: S.R }, { heat: S.heat })}</div></section><section class="bill"><h2 tabindex="-1">${head}</h2>${starRow(r.stars)}<ul>${[...first, ...r.rows.filter(x => x.ok)].map(x => `<li class="${x.ok ? 'ok' : 'no'}">${icon(x.ok ? 'check' : 'close', 20)}<span><b>${{ L: 'Left: ', R: 'Right: ' }[x.at] || ''}${x.t}</b>${!x.ok ? `<small>${x.why}</small>` : ''}</span></li>`).join('')}</ul>` +
-      (S.solo ? '' : `<dl><div><dt>Pizza</dt><dd>${money(r.pay)}</dd></div><div><dt>Tip</dt><dd>${money(r.tip)}</dd></div></dl>`) + `<div class="act in">${S.solo ? btn('retry', '', 'Cook it again', 'side') : ''}${btn('next', '', S.solo ? 'Back to the menu' : S.i < S.queue.length - 1 ? 'Next customer' : 'Close the kitchen', 'main')}</div></section>`; },
+  build: () => { const o = order();
+    return `<section class="guest" id="guest" aria-label="Customer"><div class="window"><div class="awning"></div><div id="face">${person(o.who)}</div></div><div class="says"><b>${o.who}</b><p>${o.say}</p>${o.solo ? photo(MENU.find(m => m.id === o.id), 'mini') : `<div class="patience"><span>Tip</span><div class="bar"><i id="pat"></i></div></div>`}</div>${ticket(o)}</section>` +
+      `<section class="counter"><p id="hint" role="status"></p><div class="board" id="board"><div class="slab"></div><div class="pz">${dough()}<canvas id="c-sauce" width="640" height="640"></canvas><canvas id="c-cheese" width="640" height="640"></canvas><canvas id="c-melt" width="640" height="640"></canvas><svg class="over" viewBox="-160 -160 320 320" aria-hidden="true">${o.tops.some(t => t[2]) ? '<path class="cut" d="M0-100V100"/>' : ''}<g id="bits"></g></svg><div class="burn"></div></div></div>${btn('undo', '', icon('undo') + 'Undo', 'side')}</section>` +
+      `<section class="hot"><button type="button" class="hearth" id="oven" data-a="oven" aria-label="Put the pizza in the oven">${ovenArt()}<span class="mouth"></span></button><div class="gauge"><div class="zones">${Object.entries(BAKE).map(([k, z]) => `<span class="${k}" style="flex:${z[1] - z[0]}">${z[2]}</span>`).join('')}</div><i id="needle"></i></div></section>` +
+      `<section class="shelf" aria-label="Ingredients"><div class="grp g1"><h3>Sauce</h3><div>${S.shelf.sauces.map(bowl).join('')}</div></div><div class="grp g2"><h3>Cheese</h3><div>${bowl('mozz')}</div></div><div class="grp g3"><h3>Toppings</h3><div>${S.shelf.tops.map(bowl).join('')}</div></div></section>` +
+      `<section id="result" class="result" hidden></section>`; },
 
   end: () => { const avg = S.log.reduce((a, l) => a + l.stars, 0) / S.log.length, rank = avg >= 4.8 ? 'Head pizzaiolo' : avg >= 4 ? 'Sous chef' : avg >= 3 ? 'Line cook' : 'Kitchen trainee';
-    return `<section class="endcard"><div class="sum"><p>${S.mode === 'rush' ? 'Rush hour' : 'Relaxed'} shift</p><h2 tabindex="-1">${rank}</h2><strong>${money(S.sum)}</strong><p>${S.record && S.old ? `New best, up from ${money(S.old)}` : S.record ? 'Your first best shift' : `Your best is ${money(S.old)}`}</p></div><ul>${S.log.map(l => `<li>${person(l.who, l.stars === 5 ? 'happy' : l.stars >= 4 ? 'ok' : 'sad')}<span><b>${l.who}</b>${starRow(l.stars)}</span><strong>${money(l.pay)}</strong></li>`).join('')}</ul><div class="act in">${btn('leave', '', 'Back to the site', 'side')}${btn('again', '', 'Play again', 'main')}</div></section>`; }
+    return `<div class="hello"><div class="endcard"><div class="sum"><p>Kitchen closed</p><h2 tabindex="-1">${rank}</h2><strong>${money(S.sum)}</strong><p>${S.record && S.old ? `New best, up from ${money(S.old)}` : S.record ? 'Your first best shift' : `Your best is ${money(S.old)}`}</p></div><ul>${S.log.map(l => `<li>${person(l.who, l.stars === 5 ? 'happy' : l.stars === 4 ? 'ok' : 'sad')}<span><b>${l.who}</b>${starRow(l.stars)}</span><strong>${money(l.pay)}</strong></li>`).join('')}</ul><div class="row">${btn('leave', 'x', 'Back to the site', 'side')}${btn('shift', '', 'Play again', 'main')}</div></div></div>`; }
 };
+function resultCard(o) {
+  const { rows, stars, pay, tip } = S.res, miss = rows.filter(r => !r.ok), t = stars === 5 ? 'Exactly what I ordered!' : stars === 4 ? 'So close to perfect.' : miss.some(r => r.key === 'bake') && miss.length === 1 ? 'Tasty, but look at that crust.' : 'This is not quite my order.';
+  return `<div class="plate"></div><div><h2 tabindex="-1">${t}</h2>${starRow(stars)}${miss.length ? `<ul>${miss.map(r => `<li>${icon('close', 18)}<span>${r.why}</span></li>`).join('')}</ul>` : ''}${o.solo ? '' : `<p class="pay"><b>${money(pay)}</b>${tip ? ` plus ${money(tip)} tip` : ''}</p>`}<div class="row">${S.solo ? btn('retry', '', 'Cook it again', 'side') : ''}${btn('next', '', S.solo ? 'Back to the menu' : S.i < S.queue.length - 1 ? 'Next customer' : 'Close the kitchen', 'main')}</div></div>`;
+}
 export function draw() {
-  const g = $('#game'), f = document.activeElement?.id, play = !['start', 'end'].includes(S.step);
-  const earned = (S.log || []).reduce((a, l) => a + l.pay, 0);
+  const g = $('#game'); if (S.step === 'bake' || S.step === 'result') return;
   g.className = 'st-' + S.step;
-  g.innerHTML = `<header class="bar1">${btn('leave', 'x', icon('close', 22), 'rnd', 'aria-label="Leave the game"')}<div class="where">${play && !S.solo ? `<b><span class="wd">Customer </span>${S.i + 1} of ${S.queue.length}</b><span>${money(earned)} earned</span>` : `<b>${S.solo ? 'Practice' : 'Artisan Slice'}</b><span>${S.solo ? MENU.find(m => m.id === S.solo).n : 'Kitchen'}</span>`}</div>${play ? steps() : ''}<div class="tools">${S.mode === 'rush' && ['size', 'build', 'bake'].includes(S.step) ? btn('pause', 'x', icon('pause', 22), 'rnd', 'aria-label="Pause"') : ''}${btn('mute', 'x', icon(isMuted() ? 'mute' : 'sound', 22), 'rnd', `aria-label="${isMuted() ? 'Turn sound on' : 'Turn sound off'}"`)}</div></header><div class="stage">${VIEW[S.step](play ? order() : null)}</div>` +
-    (ask ? `<div class="veil"><div class="sheet" role="alertdialog" aria-modal="true" aria-labelledby="askt"><h2 id="askt">${ask.t}</h2><ul>${ask.d.map(x => `<li>${x}</li>`).join('')}</ul><div>${ask.leave ? btn('leave-ok', '', 'Leave', 'side') + btn('stay', '', 'Keep cooking', 'main') : btn('oven-sure', '', 'Bake anyway', 'side') + btn('ask-x', '', 'Go back and fix', 'main')}</div></div></div>`
-      : S.paused ? `<div class="veil"><div class="sheet" role="alertdialog" aria-modal="true" aria-labelledby="askt"><h2 id="askt">Kitchen paused</h2><p>The clock has stopped.</p><div>${btn('pause', '', 'Keep cooking', 'main')}</div></div></div>` : '');
-  const el = ask || S.paused ? g.querySelector('.sheet .main') : f && document.getElementById(f);
-  if (el && !el.disabled) el.focus({ preventScroll: true }); else if (S.step !== draw.was) g.querySelector('h2[tabindex]')?.focus({ preventScroll: true });
-  draw.was = S.step; paint();
+  g.innerHTML = head() + `<div class="floor">${VIEW[S.step]()}</div><div class="veil" id="ask" hidden><div class="sheet" role="alertdialog" aria-modal="true" aria-labelledby="askt"><h2 id="askt">Leave the kitchen?</h2><p>This shift and its earnings will be lost.</p><div class="row">${btn('leave-ok', '', 'Leave', 'side')}${btn('stay', '', 'Keep cooking', 'main')}</div></div></div>`;
+  window.scrollTo(0, 0); $('#game h2[tabindex]')?.focus({ preventScroll: true });
+  if (S.step === 'build') refresh();
 }
-function paint() { // hanya pembaruan ringan per frame
-  const p = $('#pat'); if (p) p.style.transform = `scaleX(${Math.max(0, S.left / limitOf(order()))})`;
-  if (S.step === 'bake') { const n = $('#needle'), [a, b] = bakeLook(S.heat); if (n) n.style.left = S.heat + '%'; const q = $('.inside .b1'), w = $('.inside .b2'); q?.setAttribute('opacity', a); w?.setAttribute('opacity', b); }
+const hint = t => { const h = $('#hint'); if (h && h.textContent !== t) h.textContent = t; };
+
+// Petunjuk satu langkah: baris tiket pertama yang belum beres.
+function refresh() {
+  if (S.step === 'result') return;
+  const o = order(), rows = judge(o, pizzaNow()), todo = rows.find(r => !r.ok && r.key !== 'bake');
+  document.querySelectorAll('#ticket li').forEach(li => li.classList.toggle('done', !!rows.find(r => r.key === li.dataset.k)?.ok));
+  document.querySelectorAll('.bowl').forEach(b => b.classList.toggle('want', S.step === 'build' && todo?.use === b.dataset.v));
+  $('#b-undo-').disabled = S.step !== 'build' || !S.hist.length;
+  $('#game').classList.toggle('ready', S.step === 'build' && !todo);
+  if (S.step === 'build') hint(todo ? todo.tip : 'All done. Slide the pizza into the oven.'); else heatHint();
 }
+function heatHint() { const z = Object.keys(BAKE).find(k => S.heat < BAKE[k][1]) || 'burnt'; if (z === was && $('#hint').dataset.z === z) return; was = z; $('#hint').dataset.z = z; hint({ raw: 'Baking. Wait for the needle to reach Golden.', golden: `Golden! Drag the pizza to ${order().who}.`, burnt: 'It is burning. Get it out!' }[z]); if (z === 'golden') snd.pop(); }
+
 export function tick(t) {
   const dt = Math.min(.1, (t - last) / 1000 || 0); last = t;
-  if (document.body.classList.contains('play') && !S.paused && !ask) {
-    if (S.mode === 'rush' && ['size', 'build', 'bake'].includes(S.step)) { const m = moodNow(); S.left = Math.max(0, S.left - dt); if (moodNow() !== m) $('#face').innerHTML = person(order().who, moodNow()); }
-    if (S.step === 'bake') { S.heat = Math.min(100, S.heat + dt * (S.mode === 'rush' ? 14 : 9)); if (S.heat >= 100) takeOut(); }
-    paint();
+  if (document.body.classList.contains('play') && !S.ask && (S.step === 'build' || S.step === 'bake')) {
+    if (!S.solo) { const low = S.left < PATIENCE * .3; S.left = Math.max(0, S.left - dt); $('#pat').style.transform = `scaleX(${S.left / PATIENCE})`; if (!low && S.left < PATIENCE * .3) $('#face').innerHTML = person(order().who, 'wait'); }
+    if (S.step === 'bake') {
+      S.heat = Math.min(100, S.heat + SPEED * dt); $('#needle').style.left = S.heat + '%';
+      const p = $('.pz').style; p.setProperty('--gold', Math.min(1, S.heat / 50)); p.setProperty('--burn', Math.max(0, (S.heat - 72) / 34));
+      heatHint();
+    }
   }
   requestAnimationFrame(tick);
 }
 
-// ================= INPUT =================
-// Seret bahan ke pizza dengan mouse. Di layar sentuh, cukup ketuk.
-let drag = null, skip = false;
+// ================= SERET =================
 export const skipClick = () => { const s = skip; skip = false; return s; }; // klik setelah menyeret tidak dihitung
-document.addEventListener('pointerdown', e => { skip = false; const b = e.target.closest('[data-a=ing]'); if (b && e.pointerType === 'mouse' && e.button === 0) drag = { id: b.dataset.v, x: e.clientX, y: e.clientY }; });
+const inside = (e, el, pad = 0) => { const r = el.getBoundingClientRect(); return e.clientX > r.left - pad && e.clientX < r.right + pad && e.clientY > r.top - pad && e.clientY < r.bottom + pad; };
+const spot = e => { const r = $('.pz').getBoundingClientRect(); return [(e.clientX - r.left) / r.width * 320 - 160, (e.clientY - r.top) / r.height * 320 - 160]; };
+function ghost(id) { const el = document.createElement('div'); el.className = 'ghost'; el.innerHTML = ING[id].kind === 'top' ? `<svg width="76" height="76" viewBox="-20 -20 40 40">${piece(id)}</svg>` : ingIcon(id, 76); document.body.append(el); return el; }
+
+document.addEventListener('pointerdown', e => {
+  skip = false; if (drag || e.button || S.ask || !['build', 'bake'].includes(S.step)) return;
+  const b = e.target.closest('.bowl'), g = e.target.closest('.bit'), p = e.target.closest(S.step === 'bake' ? '#oven' : '.pz');
+  const base = { pid: e.pointerId, x: e.clientX, y: e.clientY };
+  if (S.step === 'build' && b) drag = { ...base, type: ING[b.dataset.v].kind === 'top' ? 'top' : 'spread', id: b.dataset.v };
+  else if (S.step === 'build' && g) drag = { ...base, type: 'move', id: S.tops[g.dataset.i].id, i: +g.dataset.i, el0: g };
+  else if (p) drag = { ...base, type: 'pizza' };
+  if (drag && e.pointerType === 'mouse') e.preventDefault();
+});
 document.addEventListener('pointermove', e => {
-  if (!drag) return;
-  if (!drag.el && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 8) { drag.el = document.createElement('div'); drag.el.className = 'ghost'; drag.el.innerHTML = ingIcon(drag.id, 72); document.body.append(drag.el); }
-  if (drag.el) drag.el.style.transform = `translate(${e.clientX - 36}px,${e.clientY - 36}px)`;
+  if (!drag || e.pointerId !== drag.pid) return;
+  if (!drag.on) {
+    if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 7) return;
+    drag.on = true; document.body.classList.add('dragging');
+    if (drag.type === 'pizza') $('.pz').classList.add('held'); else { drag.el = ghost(drag.id); if (drag.type !== 'spread') save(); if (drag.el0) drag.el0.style.visibility = 'hidden'; }
+  }
+  if (drag.type === 'pizza') {
+    $('.pz').style.translate = `${e.clientX - drag.x}px ${e.clientY - drag.y}px`;
+    $(S.step === 'build' ? '#oven' : '#guest').classList.toggle('over', inside(e, $(S.step === 'build' ? '#oven' : '#guest'), 16));
+    return;
+  }
+  drag.el.style.transform = `translate(${e.clientX - 38}px,${e.clientY - 38}px)`;
+  if (drag.type === 'spread') {
+    const [x, y] = spot(e), [px, py] = drag.p || [x, y], n = Math.max(1, Math.ceil(Math.hypot(x - px, y - py) / 9)); drag.p = [x, y];
+    for (let i = 1; i <= n; i++) {
+      const a = px + (x - px) * i / n, c = py + (y - py) * i / n; if (Math.hypot(a, c) > R + 14) continue;
+      if (!drag.saved) { save(); drag.saved = true; snd.pop(); }
+      if (ING[drag.id].kind === 'sauce') { sauceAt(drag.id, a, c); if (!drag.full && S.sauced.size > DOTS.length * .86) { drag.full = true; sauceAll(drag.id); snd.pop(); } }
+      else { cheeseAt(a, c); if (!drag.full && S.cheesed.size > DOTS.length * .84) { drag.full = true; cheeseAll(); snd.pop(); } }
+    }
+    if (drag.saved) refresh();
+  }
 });
-document.addEventListener('pointerup', e => {
-  const d = drag; drag = null; if (!d?.el) return; d.el.remove(); skip = true; setTimeout(() => skip = false, 0);
-  const r = $('.peel .pizza')?.getBoundingClientRect(); if (!r || e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return;
-  const side = split(order()) ? (e.clientX < r.left + r.width / 2 ? 'L' : 'R') : S.side;
-  S.side = side; if (isOn(d.id, side)) return draw(); put(d.id, side);
-});
-document.addEventListener('pointercancel', () => { drag?.el?.remove(); drag = null; });
+function end(e) {
+  if (!drag || e.pointerId !== drag.pid) return;
+  const d = drag; drag = null; document.body.classList.remove('dragging'); d.el?.remove();
+  const off = e.type === 'pointercancel';
+  if (!d.on) return; // hanya ketukan: ditangani oleh klik biasa
+  skip = true; setTimeout(() => skip = false, 0);
+  if (d.type === 'pizza') {
+    const pz = $('.pz'), to = $(S.step === 'build' ? '#oven' : '#guest'), hit = !off && inside(e, to, 16);
+    pz.classList.remove('held'); pz.style.translate = ''; to.classList.remove('over');
+    if (hit) S.step === 'build' ? bake() : serve();
+  } else if (d.type !== 'spread') {
+    const [x, y] = spot(e), m = Math.hypot(x, y), ok = !off && m < 128, k = m > 92 ? 92 / m : 1; // tepat di pinggiran: digeser sedikit ke dalam
+    if (d.type === 'move') { const t = S.tops.splice(d.i, 1)[0]; if (off) { S.tops.push(t); S.hist.pop(); bits(); } else if (ok) drop(t.id, x * k, y * k); else { bits(); snd.off(); } }
+    else if (ok) drop(d.id, x * k, y * k); else S.hist.pop();
+    refresh();
+  }
+}
+document.addEventListener('touchmove', e => { if (drag) e.preventDefault(); }, { passive: false }); // halaman tidak ikut bergeser
+document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
 document.addEventListener('keydown', e => {
   if (!document.body.classList.contains('play')) return;
-  if (e.key === 'Escape') { if (ask) ask.leave ? gameActions.stay() : gameActions['ask-x'](); else if (note) gameActions['note-x'](); }
-  if ((e.ctrlKey || e.metaKey) && e.key === 'z' && S.step === 'build' && !ask) { e.preventDefault(); gameActions.undo(); }
-  if (e.key === 'Tab') { const b = [...document.querySelectorAll('.sheet button')]; if (b.length) { e.preventDefault(); b[(b.indexOf(document.activeElement) + (e.shiftKey ? b.length - 1 : 1)) % b.length].focus(); } }
+  if (S.ask && e.key === 'Escape') gameActions.stay();
+  if (S.ask && e.key === 'Tab') { const b = [...document.querySelectorAll('.sheet button')]; e.preventDefault(); b[(b.indexOf(document.activeElement) + 1) % b.length].focus(); }
+  if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); undo(); }
 });

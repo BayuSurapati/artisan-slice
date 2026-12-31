@@ -11,7 +11,7 @@ function menu() {
   const L = MENU.filter(m => { const f = facts(m); return ui.filter.every(k => k === 'mild' ? f.heat <= 1 : f.tags.includes(k)); });
   $('#count').textContent = `${L.length} of ${MENU.length} pizzas`;
   $('#cards').innerHTML = L.map(m => `<article>${photo(m)}<div><small>${m.from}</small><h3>${m.n}</h3><p>${m.d}</p>${tagList(m)}<footer><strong>${money(m.price)}</strong>${btn('cook', m.id, 'Cook it')}</footer></div></article>`).join('') ||
-    `<div class="none"><h3>No pizza matches all of these</h3><p>Remove a filter, or build your own in the kitchen.</p>${btn('filter-x', '', 'Clear filters')}</div>`;
+    `<div class="none"><h3>No pizza matches all of these</h3><p>Remove a filter to see more.</p>${btn('filter-x', '', 'Clear filters')}</div>`;
   if (id) document.getElementById(id)?.focus({ preventScroll: true });
 }
 

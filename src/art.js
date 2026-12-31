@@ -72,77 +72,19 @@ export function ingIcon(id, s = 48) {
 
 // ---------- pizza ----------
 const seeded = s => () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296);
-// 6 groups of 5 spots in the right half; each group is spread out so toppings never clump.
-const SPOTS = (() => {
-  const r = seeded(29), all = [];
-  for (let g = 0; g < 6; g++) {
-    const mine = [];
-    for (let i = 0; i < 5; i++) {
-      let best = null, bd = -1;
-      for (let k = 0; k < 240; k++) {
-        const a = (r() - .5) * Math.PI, d = Math.sqrt(r()) * 93, x = Math.cos(a) * d, y = Math.sin(a) * d;
-        if (x < 15) continue;
-        const dd = p => Math.hypot(p.x - x, p.y - y);
-        const m = Math.min(60, ...all.map(dd), ...mine.map(p => dd(p) * .55));
-        if (m > bd) { bd = m; best = { x, y, a: r() * 360 }; }
-      }
-      mine.push(best);
-    }
-    all.push(...mine);
-  }
-  return all;
-})();
-const BLOBS = (() => { // melted cheese shapes, right half
-  const r = seeded(8), out = [];
-  for (let i = 0; i < 9; i++) {
-    const a = -1.350 + i * .34, d = i % 2 ? 76 : 40, x = Math.max(20, Math.cos(a) * d), y = Math.sin(a) * d, R = 15 + r() * 8;
-    let p = '';
-    const n = 7, pt = [...Array(n)].map((_, k) => { const t = k / n * 6.283, q = R * (.75 + r() * .45); return [x + Math.cos(t) * q, y + Math.sin(t) * q]; });
-    pt.forEach((c, k) => { const nx = pt[(k + 1) % n], m = [(c[0] + nx[0]) / 2, (c[1] + nx[1]) / 2]; p += (k ? 'Q' + c.map(v => v.toFixed(1)) + ' ' : 'M' + [(pt[n - 1][0] + c[0]) / 2, (pt[n - 1][1] + c[1]) / 2].map(v => v.toFixed(1)) + 'Q' + c.map(v => v.toFixed(1)) + ' ') + m.map(v => v.toFixed(1)); });
-    out.push(p + 'Z');
-  }
-  return out;
-})();
-const SAUCE = { tomato: ['#D2452B', '#B7331C'], sambal: ['#AE2214', '#86150B'], peanut: ['#C98A45', '#A86C2C'], garlic: ['#F4E8C8', '#DFCD9F'], milk: ['#F8E6B6', '#E3C98A'] };
+export const SAUCE = { tomato: ['#D2452B', '#B7331C'], sambal: ['#AE2214', '#86150B'], peanut: ['#C98A45', '#A86C2C'], garlic: ['#F4E8C8', '#DFCD9F'], milk: ['#F8E6B6', '#E3C98A'] };
 const CRUST = (() => { // hand-stretched edge, so it is never a perfect circle
   const n = 26, r = seeded(5), pt = [...Array(n)].map((_, k) => { const t = k / n * 6.283, q = 131 + r() * 8; return [Math.cos(t) * q, Math.sin(t) * q]; });
   return pt.map((c, k) => { const nx = pt[(k + 1) % n], pv = pt[(k + n - 1) % n], f = v => v.toFixed(1); return (k ? '' : `M${f((pv[0] + c[0]) / 2)} ${f((pv[1] + c[1]) / 2)}`) + `Q${f(c[0])} ${f(c[1])} ${f((c[0] + nx[0]) / 2)} ${f((c[1] + nx[1]) / 2)}`; }).join('') + 'Z';
 })();
-// p = {L:{sauce,cheese,tops:[{id,s}]}, R:{...}}; o = {heat, fresh, ring, split}
-export function pizza(p, o = {}) {
-  const heat = o.heat ?? 64, r = seeded(12);
-  const half = (h, sx) => {
-    let g = '';
-    if (h.sauce) g += `<path d="M0-108A108 108 0 0 1 0 108Z" fill="${SAUCE[h.sauce][0]}"/><path d="M0-108A108 108 0 0 1 0 108V100A100 100 0 0 0 0-100Z" fill="${SAUCE[h.sauce][1]}"/>`;
-    if (h.cheese && h.cheese !== 'nocheese') {
-      const c = h.cheese === 'mozz' ? ['#FFF3D2', '#F2D48E'] : ['#F7DC86', '#DDB548'];
-      g += BLOBS.map(b => `<path d="${b}" fill="${c[1]}" transform="translate(1 3)"/><path d="${b}" fill="${c[0]}"/>`).join('');
-    }
-    g = `<g transform="scale(${sx} 1)">${g}</g>`;
-    for (const t of h.tops) {
-      const pop = o.fresh === t.id ? ' class="drop"' : '';
-      if (t.id === 'kecap' || t.id === 'oil') {
-        const c = t.id === 'kecap' ? '#2C130B' : '#F0560F', off = t.id === 'oil' ? 14 : 0;
-        g += `<path${pop ? ' class="pour"' : ''} pathLength="1" d="M12 ${-88 + off}C40 ${-92 + off} 60 ${-72 + off} 50 ${-60 + off}S14 ${-52 + off} 14 ${-38 + off} 86 ${-34 + off} 86 ${-18 + off} 16 ${-8 + off} 16 ${6 + off} 84 ${10 + off} 80 ${26 + off} 16 ${34 + off} 18 ${48 + off} 58 ${48 + off} 50 ${64 + off} 22 ${72 + off} 14 ${74 + off}" transform="scale(${sx} 1)" fill="none" stroke="${c}" stroke-width="5" stroke-linecap="round" opacity=".92"/>`;
-      } else for (let i = 0; i < 5; i++) {
-        const q = SPOTS[t.s * 5 + i];
-        g += `<g transform="translate(${(q.x * sx).toFixed(1)} ${q.y.toFixed(1)}) rotate(${q.a | 0})"><g${pop} style="animation-delay:${i * 45}ms">${PIECE[t.id]}</g></g>`;
-      }
-    }
-    return g;
-  };
-  let char = '';
-  for (let i = 0; i < 16; i++) { const a = i / 16 * 6.283 + r() * .3, d = 122 + r() * 8; char += `<ellipse cx="${(Math.cos(a) * d).toFixed(1)}" cy="${(Math.sin(a) * d).toFixed(1)}" rx="${(4 + r() * 5).toFixed(1)}" ry="${(3 + r() * 3).toFixed(1)}" transform="rotate(${(a * 57.300 + 90) | 0} ${(Math.cos(a) * d).toFixed(1)} ${(Math.sin(a) * d).toFixed(1)})"/>`; }
-  const b = bakeLook(heat);
-  return `<svg class="pizza" viewBox="-160 -160 320 320" aria-hidden="true">` +
-    (o.ring ? '<circle r="158" fill="#651F1F"/><circle r="146" fill="#7d2b2b"/>' : '') +
-    `<path d="${CRUST}" fill="#B9813B" transform="translate(0 5)"/><path d="${CRUST}" fill="#F6DDA9"/>` +
-    `<g class="b1" opacity="${b[0]}"><path d="${CRUST}" fill="#E2A047"/><path d="M-118-40A125 125 0 0 1 30-120" stroke="#F4C679" stroke-width="7" stroke-linecap="round" fill="none"/><g fill="#8E4A1B" opacity=".6">${char}</g></g>` +
-    `<circle r="112" fill="#EBC584"/>` + half(p.L, -1) + half(p.R, 1) +
-    `<g class="b2" opacity="${b[1]}"><path d="${CRUST}" fill="#2A1207"/></g>` +
-    (o.split ? '<path d="M0-134V134" stroke="#FFFDF8" stroke-width="4" stroke-dasharray="9 8" stroke-linecap="round"/>' : '') + '</svg>';
+export const piece = id => PIECE[id];
+// Adonan mentah. Lapisan .gold (matang) dan .burn (gosong) diatur dari game.js.
+export function dough() {
+  const r = seeded(12); let char = '';
+  for (let i = 0; i < 16; i++) { const a = i / 16 * 6.283 + r() * .3, d = 122 + r() * 8, x = (Math.cos(a) * d).toFixed(1), y = (Math.sin(a) * d).toFixed(1); char += `<ellipse cx="${x}" cy="${y}" rx="${(4 + r() * 5).toFixed(1)}" ry="${(3 + r() * 3).toFixed(1)}" transform="rotate(${(a * 57.3 + 90) | 0} ${x} ${y})"/>`; }
+  return `<svg class="base" viewBox="-160 -160 320 320" aria-hidden="true"><path d="${CRUST}" fill="#B9813B" transform="translate(0 5)"/><path d="${CRUST}" fill="#F6DDA9"/>` +
+    `<g class="gold"><path d="${CRUST}" fill="#E2A047"/><path d="M-118-40A125 125 0 0 1 30-120" stroke="#F4C679" stroke-width="7" stroke-linecap="round" fill="none"/><g fill="#8E4A1B" opacity=".6">${char}</g></g><circle r="112" fill="#EBC584"/></svg>`;
 }
-export const bakeLook = h => [Math.min(1, Math.max(0, (h - 15) / 45)).toFixed(2), Math.min(.72, Math.max(0, (h - 72) / 38)).toFixed(2)];
 
 // ---------- customers ----------
 const FOLK = {
