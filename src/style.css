@@ -68,7 +68,7 @@ article footer{margin-top:auto;display:flex;justify-content:space-between;align-
 .ghost{position:fixed;left:0;top:0;z-index:50;pointer-events:none}
 .drop{animation:drop .32s cubic-bezier(.3,1.5,.6,1) backwards;transform-box:fill-box;transform-origin:center}@keyframes drop{from{transform:scale(2);opacity:.2}}
 
-.hot{grid-area:hot;background:var(--m);border-left:var(--b);display:flex;flex-direction:column;justify-content:center;gap:16px;padding:16px}
+.kiln{grid-area:hot;background:var(--m);border-left:var(--b);display:flex;flex-direction:column;justify-content:center;gap:16px;padding:16px}
 .hearth{position:relative;display:block;width:100%;background:none;border:0;padding:0;border-radius:24px}.oven{width:100%}
 .ready .hearth,.hearth.over{animation:glow .8s ease-in-out infinite alternate}@keyframes glow{to{box-shadow:0 0 0 6px var(--y)}}.guest.over{box-shadow:inset 0 0 0 6px var(--y)}
 .mouth{position:absolute;left:50%;top:78%;width:46%;translate:-50% -64%}.mouth .pz{transform:scaleY(.4)}.mouth .pz.held{transform:scale(1.5)}
@@ -100,7 +100,7 @@ article footer{margin-top:auto;display:flex;justify-content:space-between;align-
 .floor{grid-template:auto minmax(0,1fr) auto/minmax(0,1.7fr) minmax(0,1fr);grid-template-areas:"guest guest" "counter hot" "shelf shelf"}
 .guest{border-right:0;border-bottom:var(--b);display:grid;grid-template-columns:120px 1fr;overflow:visible}.window{border-bottom:0;border-right:var(--b);display:flex;align-items:end}.window .folk{width:110px;margin-top:18px}.awning{height:16px}
 .ticket{grid-column:1/-1;margin:0;border-width:2px 0 0;border-radius:0;display:flex}.ticket li{flex:1;flex-direction:column;gap:0;font-size:14px;text-align:center;padding:4px 3px;position:relative;justify-content:flex-start}.ticket li>svg{width:30px;height:30px}.ticket b{position:absolute;left:calc(50% + 14px);top:2px;font-size:15px}.ticket i{position:absolute;right:6px;top:5px}.ticket li:not(.done) i{display:none}.ticket li+li{border-top:0;border-left:1.5px dashed #B9B2A2}.ticket span{flex:0 1 auto}
-.board{width:min(100%,38vh)}.hot{padding:10px;gap:12px}.counter .side{right:10px;bottom:10px}.shelf{flex-wrap:wrap}.bowl{width:74px}
+.board{width:min(100%,38vh)}.kiln{padding:10px;gap:12px}.counter .side{right:10px;bottom:10px}.shelf{flex-wrap:wrap}.bowl{width:74px}
 }
 /* ---------- phone ---------- */
 @media(max-width:640px){
@@ -111,7 +111,7 @@ article{grid-template-columns:96px 1fr;gap:12px;padding:14px}#rules{grid-templat
 .guest{grid-template-columns:78px 1fr}.window .folk{width:78px;margin-top:12px}.awning{height:12px}.says{padding:6px 12px}.says b{font-size:16px}.says p{font-size:14px;line-height:1.25}.patience{margin-top:4px;font-size:13px}.bar{height:11px}
 .ticket li{font-size:12px}.ticket small{font-size:12px}.ticket i{right:3px;top:3px;width:18px;height:18px}
 .counter{padding:50px 8px 8px;gap:0}#hint{position:absolute;top:7px;left:8px;width:calc(100vw - 16px);font-size:16px;padding:7px 12px;min-height:34px}.floor{grid-template-columns:minmax(0,1.75fr) minmax(0,1fr)}.board{width:clamp(150px,100dvh - 515px,100%)}
-.hot{padding:50px 8px 8px;border-left:var(--b)}.zones{height:34px}.zones span{font-size:11px;letter-spacing:-.03em}.counter .side{right:auto;left:calc(100% + 10px);bottom:8px;min-height:44px;padding:0 12px;font-size:14px;z-index:3}.st-bake .counter .side{display:none}.st-build .hot{justify-content:flex-start}
+.kiln{padding:50px 8px 8px;border-left:var(--b)}.zones{height:34px}.zones span{font-size:11px;letter-spacing:-.03em}.counter .side{right:auto;left:calc(100% + 10px);bottom:8px;min-height:44px;padding:0 12px;font-size:14px;z-index:3}.st-bake .counter .side{display:none}.st-build .kiln{justify-content:flex-start}
 .shelf{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:8px 8px 10px}.grp,.grp>div{display:contents}.grp h3{display:none}.bowl{width:auto;min-height:64px;padding:2px 2px 4px;font-size:12px;border-radius:12px}.bowl>svg{width:36px;height:36px}
 .how{grid-template-columns:1fr;gap:12px;margin:16px 0 20px}.how li{grid-template-columns:52px 1fr;align-items:center}.how svg{width:48px;height:48px}.endcard{grid-template-columns:1fr}.sum{padding:20px}.endcard li .folk{width:54px}
 }
